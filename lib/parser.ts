@@ -6,15 +6,31 @@ export interface Chunk {
   translation: string;
   context?: string;
   analysis?: string;
+  category?: string;
 }
 
 /**
- * Parses the JOURNAL.md file to extract English chunks from the "🟢 金句区" and "🔴 纠错区" sections.
+ * Parses a markdown file to extract English chunks.
+ * Supports JOURNAL.md format and dialogue table format.
  */
 export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
-  const filePath = path.join(process.cwd(), 'docs', 'progress', filename);
-  if (!fs.existsSync(filePath)) {
-    console.warn(`File not found: ${filePath}`);
+  // Check multiple possible locations for the file
+  const pathsToTry = [
+    path.join(process.cwd(), 'docs', 'progress', filename),
+    path.join(process.cwd(), 'docs', 'import', filename),
+    path.join(process.cwd(), filename)
+  ];
+  
+  let filePath = '';
+  for (const p of pathsToTry) {
+    if (fs.existsSync(p)) {
+      filePath = p;
+      break;
+    }
+  }
+
+  if (!filePath) {
+    console.warn(`File not found: ${filename}`);
     return [];
   }
   
@@ -24,30 +40,61 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
   let inGoldSection = false;
   let inBugSection = false;
   let lastBugChunksCount = 0;
+  let currentCategory = 'General';
 
   for (const line of lines) {
     const trimmedLine = line.trim();
     
-    if (trimmedLine.includes('## 🟢 金句区')) {
-      inGoldSection = true;
-      inBugSection = false;
-      continue;
-    }
-    
-    if (trimmedLine.includes('## 🔴 纠错区')) {
-      inGoldSection = false;
-      inBugSection = true;
-      continue;
-    }
-
-    if ((inGoldSection || inBugSection) && (trimmedLine.startsWith('##') || trimmedLine.startsWith('---'))) {
-      if (!trimmedLine.includes('🟢 金句区') && !trimmedLine.includes('🔴 纠错区')) {
-        inGoldSection = false;
-        inBugSection = false;
+    // Dynamic Categorization: Recognize headers
+    if (trimmedLine.startsWith('#')) {
+      const headerMatch = trimmedLine.match(/^(#+)\s+(.*)$/);
+      if (headerMatch) {
+        const title = headerMatch[2].trim();
+        
+        // Any header level acts as a category name and a boundary
+        currentCategory = title;
+        
+        // Update section flags for JOURNAL.md format
+        if (title.includes('🟢 金句区')) {
+          inGoldSection = true;
+          inBugSection = false;
+        } else if (title.includes('🔴 纠错区')) {
+          inGoldSection = false;
+          inBugSection = true;
+        } else {
+          inGoldSection = false;
+          inBugSection = false;
+        }
+        continue;
       }
     }
 
-    // Parse Bug Fixes section
+    // Parse Markdown Table Rows (e.g., in dialogue files)
+    if (trimmedLine.startsWith('|') && trimmedLine.includes('|')) {
+      const parts = trimmedLine.split('|').map(p => p.trim());
+      // Basic validation: must have at least 4 parts (| Col1 | Col2 | Col3 | -> ["", "C1", "C2", "C3", ""])
+      if (parts.length >= 4) {
+        const col1 = parts[1]; // Original
+        const col2 = parts[2]; // Suggested
+        const col3 = parts[3]; // Notes
+
+        // Skip header and separator rows
+        const isHeader = col1.toLowerCase().includes('expression') || col1.includes('您的表达') || col1.includes('Original');
+        const isSeparator = col1.includes('---');
+
+        if (!isHeader && !isSeparator && col2) {
+          chunks.push({
+            phrase: col2.replace(/^["“'‘]|["”'’]$/g, '').trim(),
+            translation: col3 ? col3.trim() : '地道表达',
+            context: col1.replace(/^["“'‘]|["”'’]$/g, '').trim(),
+            category: currentCategory
+          });
+          continue;
+        }
+      }
+    }
+
+    // Parse Bug Fixes section (JOURNAL.md format)
     if (inBugSection) {
       if (trimmedLine.startsWith('- **修正表达**：')) {
         const startIdx = chunks.length;
@@ -59,14 +106,16 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
             chunks.push({
               phrase: match[1].trim(),
               translation: match[2].trim(),
-              context: '纠错'
+              context: '纠错',
+              category: currentCategory
             });
           } else {
             const phrase = opt.replace(/^["“'‘]|["”'’]$/g, '').trim();
             chunks.push({
               phrase,
               translation: '地道表达',
-              context: '纠错'
+              context: '纠错',
+              category: currentCategory
             });
           }
         }
@@ -80,10 +129,8 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
       }
     }
 
-    // Parse Gold Chunks section
+    // Parse Gold Chunks section (JOURNAL.md format)
     if (inGoldSection && trimmedLine.startsWith('- **')) {
-      // Regex to capture the phrase in quotes and context in parentheses
-      // Format: - **词块 1**："Phrase" (场景：Context)
       const match = trimmedLine.match(/- \*\*.*?\*\*[：:]\s*["“'‘](.*?)["”'’]\s*[(（](.*?)[)）]/);
       
       if (match) {
@@ -93,7 +140,6 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
         let translation = '';
         let context = '';
 
-        // Handle context and translation inside parentheses
         if (rawContext.includes('翻译：') || rawContext.includes('translation:')) {
             const transMatch = rawContext.match(/(?:翻译|translation)[：:](.*?)(?:\s|$)/);
             if (transMatch) {
@@ -107,7 +153,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
             }
         } else if (rawContext.includes('场景：') || rawContext.includes('context:')) {
             context = rawContext.replace(/^(?:场景|context)[：:]/, '').trim();
-            if (!translation) translation = context; // Fallback: use context as translation if missing
+            if (!translation) translation = context;
         } else {
             context = rawContext;
             if (!translation) translation = context;
@@ -116,7 +162,8 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
         chunks.push({
           phrase,
           translation: translation || '地道表达',
-          context
+          context,
+          category: currentCategory
         });
       }
     }
