@@ -55,6 +55,13 @@
   - "Feel free to merge." (可以合并了。)
 - **练习目标**：能专业地给同事提建议，并完成协作闭环。
 
+## 动态数据驱动 (Data-Driven Mechanism)
+- **输入源**：将每日导出的对话文件存放在 `docs/import/YYYY-MM-DD-dialogue.md`。
+- **自动化流**：AI 分析该目录下的最新文件，识别语法错误与地道表达。
+- **输出成果**：
+  - 更新本计划 (`docs/curriculum/PLAN.md`)：记录阶段性进度的达成情况。
+  - 更新学习日志 (`docs/progress/JOURNAL.md`)：沉淀当天的“🔴 纠错区”和“🟢 金句区”。
+
 ## 进度追踪 (Progress Tracking)
 - [ ] Week 1: Daily dialogue logs analyzed (0/7)
 - [ ] Week 2: Daily dialogue logs analyzed (0/7)

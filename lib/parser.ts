@@ -5,18 +5,14 @@ export interface Chunk {
   phrase: string;
   translation: string;
   context?: string;
+  analysis?: string;
 }
 
 /**
- * Parses the JOURNAL.md file to extract English chunks from the "🟢 金句区" section.
- * Supports various formats including:
- * - - **词块 1**："Phrase" (场景：Context)
- * - - **词块 1**："Phrase" / "Translation" (场景：Context)
- * - - **词块 1**："Phrase" (场景：Context / Translation)
- * - - **词块 1**："Phrase" (翻译：Translation 场景：Context)
+ * Parses the JOURNAL.md file to extract English chunks from the "🟢 金句区" and "🔴 纠错区" sections.
  */
 export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
-  const filePath = path.join(process.cwd(), 'learn', filename);
+  const filePath = path.join(process.cwd(), 'docs', 'progress', filename);
   if (!fs.existsSync(filePath)) {
     console.warn(`File not found: ${filePath}`);
     return [];
@@ -26,54 +22,81 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
   const chunks: Chunk[] = [];
   const lines = content.split('\n');
   let inGoldSection = false;
+  let inBugSection = false;
+  let lastBugChunksCount = 0;
 
   for (const line of lines) {
     const trimmedLine = line.trim();
+    
     if (trimmedLine.includes('## 🟢 金句区')) {
       inGoldSection = true;
+      inBugSection = false;
       continue;
     }
     
-    // End section at next header or separator
-    if (inGoldSection && (trimmedLine.startsWith('##') || trimmedLine.startsWith('---'))) {
-      if (!trimmedLine.includes('🟢 金句区')) {
+    if (trimmedLine.includes('## 🔴 纠错区')) {
+      inGoldSection = false;
+      inBugSection = true;
+      continue;
+    }
+
+    if ((inGoldSection || inBugSection) && (trimmedLine.startsWith('##') || trimmedLine.startsWith('---'))) {
+      if (!trimmedLine.includes('🟢 金句区') && !trimmedLine.includes('🔴 纠错区')) {
         inGoldSection = false;
+        inBugSection = false;
       }
     }
 
+    // Parse Bug Fixes section
+    if (inBugSection) {
+      if (trimmedLine.startsWith('- **修正表达**：')) {
+        const startIdx = chunks.length;
+        let rawPhrase = trimmedLine.replace('- **修正表达**：', '').trim();
+        const options = rawPhrase.split(' / ');
+        for (const opt of options) {
+          const match = opt.match(/["“'‘](.*?)["”'’]\s*[(（](.*?)[)）]/);
+          if (match) {
+            chunks.push({
+              phrase: match[1].trim(),
+              translation: match[2].trim(),
+              context: '纠错'
+            });
+          } else {
+            const phrase = opt.replace(/^["“'‘]|["”'’]$/g, '').trim();
+            chunks.push({
+              phrase,
+              translation: '地道表达',
+              context: '纠错'
+            });
+          }
+        }
+        lastBugChunksCount = chunks.length - startIdx;
+      } else if (trimmedLine.startsWith('- **错误分析**：') && lastBugChunksCount > 0) {
+        const analysis = trimmedLine.replace('- **错误分析**：', '').trim();
+        // Apply analysis to all options from the current bug block
+        for (let i = 0; i < lastBugChunksCount; i++) {
+          chunks[chunks.length - 1 - i].analysis = analysis;
+        }
+      }
+    }
+
+    // Parse Gold Chunks section
     if (inGoldSection && trimmedLine.startsWith('- **')) {
-      // Regex to capture: "Phrase" (Scene: Context)
-      // Handles both full-width ： and standard :
-      // Handles both full-width （） and standard ()
-      const match = trimmedLine.match(/- \*\*.*?\*\*[：:](.*?)[(（](.*?)[)）]/);
+      // Regex to capture the phrase in quotes and context in parentheses
+      // Format: - **词块 1**："Phrase" (场景：Context)
+      const match = trimmedLine.match(/- \*\*.*?\*\*[：:]\s*["“'‘](.*?)["”'’]\s*[(（](.*?)[)）]/);
       
       if (match) {
-        let rawPhrase = match[1].trim();
-        let rawContext = match[2].trim();
+        const phrase = match[1].trim();
+        const rawContext = match[2].trim();
         
-        // Clean up quotes from phrase
-        rawPhrase = rawPhrase.replace(/^["“'‘]|["”'’]$/g, '').trim();
-        
-        let phrase = rawPhrase;
         let translation = '';
         let context = '';
 
-        // Handle "Phrase" / "Translation"
-        if (rawPhrase.includes(' / ')) {
-            const parts = rawPhrase.split(' / ');
-            phrase = parts[0].replace(/^["“'‘]|["”'’]$/g, '').trim();
-            translation = parts[1].replace(/^["“'‘]|["”'’]$/g, '').trim();
-        } else if (rawPhrase.includes(' /')) {
-             const parts = rawPhrase.split(' /');
-             phrase = parts[0].trim();
-             translation = parts[1].trim();
-        }
-
-        // Handle context and translation in parentheses
-        // Format: (场景：Context / Translation) or (翻译：Translation 场景：Context)
+        // Handle context and translation inside parentheses
         if (rawContext.includes('翻译：') || rawContext.includes('translation:')) {
             const transMatch = rawContext.match(/(?:翻译|translation)[：:](.*?)(?:\s|$)/);
-            if (transMatch && !translation) {
+            if (transMatch) {
                 translation = transMatch[1].trim();
             }
             const sceneMatch = rawContext.match(/(?:场景|context)[：:](.*)/);
@@ -82,22 +105,17 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
             } else {
                 context = rawContext.replace(/(?:翻译|translation)[：:].*?(?:\s|$)/, '').trim();
             }
-        } else if (rawContext.includes(' / ')) {
-            const parts = rawContext.split(' / ');
-            // If it's "Scene: Context / Translation"
-            if (parts[0].includes('场景：') || parts[0].includes('context:')) {
-                context = parts[0].replace(/^(?:场景|context)[：:]/, '').trim();
-                if (!translation) translation = parts[1].trim();
-            } else {
-                context = rawContext;
-            }
-        } else {
+        } else if (rawContext.includes('场景：') || rawContext.includes('context:')) {
             context = rawContext.replace(/^(?:场景|context)[：:]/, '').trim();
+            if (!translation) translation = context; // Fallback: use context as translation if missing
+        } else {
+            context = rawContext;
+            if (!translation) translation = context;
         }
 
         chunks.push({
           phrase,
-          translation,
+          translation: translation || '地道表达',
           context
         });
       }

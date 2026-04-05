@@ -1,0 +1,32 @@
+// prisma/schema.prisma
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Chunk {
+  id          String   @id @default(uuid())
+  phrase      String   @unique
+  translation String
+  context     String?
+  analysis    String?
+  category    String?
+  difficulty  Int      @default(1)
+  count       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  logs        PracticeLog[]
+}
+
+model PracticeLog {
+  id        String   @id @default(uuid())
+  chunkId   String
+  chunk     Chunk    @relation(fields: [chunkId], references: [id])
+  wpm       Int
+  accuracy  Int
+  timestamp DateTime @default(now())
+}
