@@ -45,14 +45,24 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
   for (const line of lines) {
     const trimmedLine = line.trim();
     
+    // Handle horizontal rules to terminate sections and prevent cross-date parsing
+    if (trimmedLine === '---') {
+      inGoldSection = false;
+      inBugSection = false;
+      continue;
+    }
+
     // Dynamic Categorization: Recognize headers
     if (trimmedLine.startsWith('#')) {
       const headerMatch = trimmedLine.match(/^(#+)\s+(.*)$/);
       if (headerMatch) {
+        const level = headerMatch[1].length;
         const title = headerMatch[2].trim();
         
-        // Any header level acts as a category name and a boundary
-        currentCategory = title;
+        // ONLY Level 1 headers (# ) update the currentCategory
+        if (level === 1) {
+          currentCategory = title;
+        }
         
         // Update section flags for JOURNAL.md format
         if (title.includes('🟢 金句区')) {
@@ -62,6 +72,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
           inGoldSection = false;
           inBugSection = true;
         } else {
+          // A header should only close sections if it's a main category or explicitly different
           inGoldSection = false;
           inBugSection = false;
         }
