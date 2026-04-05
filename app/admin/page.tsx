@@ -1,105 +1,128 @@
-import React from "react";
+import React from 'react';
+import { prisma } from '@/lib/prisma';
 import { 
-  Layers, 
-  Tags, 
-  ArrowUpRight,
-  TrendingUp,
-  FileText,
-  Clock
-} from "lucide-react";
+  BarChart3, 
+  Activity, 
+  Clock, 
+  Target, 
+  Zap,
+  ChevronRight
+} from 'lucide-react';
+import Link from 'next/link';
 
-export default function AdminDashboard() {
+export default async function AdminDashboard() {
+  // Fetch statistics
+  const totalChunks = await prisma.chunk.count();
+  const totalLogs = await prisma.practiceLog.count();
+  
+  const logs = await prisma.practiceLog.findMany({
+    take: 5,
+    orderBy: { timestamp: 'desc' },
+    include: { chunk: true }
+  });
+
+  const aggregateStats = await prisma.practiceLog.aggregate({
+    _avg: {
+      wpm: true,
+      accuracy: true,
+    }
+  });
+
+  const avgWpm = Math.round(aggregateStats._avg.wpm || 0);
+  const avgAccuracy = Math.round(aggregateStats._avg.accuracy || 0);
+
   const stats = [
-    { 
-      name: "Total Chunks", 
-      value: "---", 
-      icon: Layers, 
-      color: "bg-blue-100 text-blue-600",
-      description: "Available for practice"
-    },
-    { 
-      name: "Categories", 
-      value: "---", 
-      icon: Tags, 
-      color: "bg-purple-100 text-purple-600",
-      description: "Unique practice scenes"
-    },
-    { 
-      name: "Recent Logs", 
-      value: "---", 
-      icon: Clock, 
-      color: "bg-green-100 text-green-600",
-      description: "Practice sessions this week"
-    },
+    { name: 'Total Chunks', value: totalChunks, icon: BarChart3, color: 'text-blue-600', bg: 'bg-blue-50' },
+    { name: 'Practice Sessions', value: totalLogs, icon: Activity, color: 'text-indigo-600', bg: 'bg-indigo-50' },
+    { name: 'Avg. Speed', value: `${avgWpm} WPM`, icon: Zap, color: 'text-amber-600', bg: 'bg-amber-50' },
+    { name: 'Avg. Accuracy', value: `${avgAccuracy}%`, icon: Target, color: 'text-emerald-600', bg: 'bg-emerald-50' },
   ];
 
   return (
-    <div className="space-y-8 max-w-6xl mx-auto">
-      {/* Welcome Header */}
-      <div className="flex flex-col gap-1">
-        <h2 className="text-3xl font-bold text-gray-900">Dashboard Overview</h2>
-        <p className="text-gray-500">Welcome to the English Learning Admin Console. Monitor your progress and manage content.</p>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard Overview</h1>
+        <p className="text-sm text-gray-500 mt-1">
+          Monitor your English learning progress and activity.
+        </p>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {stats.map((stat) => (
-          <div key={stat.name} className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-            <div className="flex items-center justify-between mb-4">
-              <div className={`p-3 rounded-xl ${stat.color}`}>
-                <stat.icon className="w-6 h-6" />
-              </div>
-              <div className="flex items-center gap-1 text-green-600 text-sm font-medium bg-green-50 px-2 py-1 rounded-full">
-                <TrendingUp className="w-4 h-4" />
-                <span>+0%</span>
-              </div>
+          <div key={stat.name} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center space-x-4">
+            <div className={`p-3 rounded-xl ${stat.bg} ${stat.color}`}>
+              <stat.icon className="w-6 h-6" />
             </div>
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-gray-500 uppercase tracking-wider">{stat.name}</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-4xl font-bold text-gray-900">{stat.value}</span>
-                <span className="text-gray-400 text-sm">count</span>
-              </div>
-              <p className="text-sm text-gray-400 flex items-center gap-1">
-                <ArrowUpRight className="w-4 h-4" />
-                {stat.description}
-              </p>
+            <div>
+              <p className="text-sm font-medium text-gray-500">{stat.name}</p>
+              <p className="text-2xl font-bold text-gray-900">{stat.value}</p>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Quick Actions / Activity Placeholder */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-12">
-        <div className="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm">
-          <div className="flex items-center justify-between mb-8">
-            <h3 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-              <FileText className="w-6 h-6 text-blue-500" />
-              Quick Actions
-            </h3>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Recent Activity */}
+        <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div className="p-6 border-b border-gray-50 flex justify-between items-center">
+            <h2 className="text-lg font-bold text-gray-900 flex items-center">
+              <Clock className="w-5 h-5 mr-2 text-indigo-500" />
+              Recent Activity
+            </h2>
+            <Link href="/admin/logs" className="text-sm font-medium text-indigo-600 hover:text-indigo-700">
+              View all
+            </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="p-4 rounded-2xl bg-blue-50 border border-blue-100 hover:bg-blue-100 transition-colors cursor-pointer group">
-              <p className="font-bold text-blue-700 group-hover:translate-x-1 transition-transform inline-flex items-center gap-2">
-                Upload Markdown <ArrowUpRight className="w-4 h-4" />
-              </p>
-              <p className="text-sm text-blue-600 mt-1 opacity-80">Import new practice materials</p>
-            </div>
-            <div className="p-4 rounded-2xl bg-purple-50 border border-purple-100 hover:bg-purple-100 transition-colors cursor-pointer group">
-              <p className="font-bold text-purple-700 group-hover:translate-x-1 transition-transform inline-flex items-center gap-2">
-                Manage Chunks <ArrowUpRight className="w-4 h-4" />
-              </p>
-              <p className="text-sm text-purple-600 mt-1 opacity-80">Edit, delete or search chunks</p>
-            </div>
+          <div className="divide-y divide-gray-50">
+            {logs.length > 0 ? (
+              logs.map((log) => (
+                <div key={log.id} className="p-6 hover:bg-gray-50 transition-colors">
+                  <div className="flex justify-between items-start">
+                    <div className="flex-1">
+                      <p className="font-bold text-gray-900 leading-tight">
+                        {log.chunk.phrase}
+                      </p>
+                      <p className="text-xs text-gray-400 mt-1 uppercase tracking-wider font-bold">
+                        {new Date(log.timestamp).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center space-x-4 ml-4">
+                      <div className="text-right">
+                        <p className="text-sm font-black text-indigo-600">{log.wpm} WPM</p>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">Speed</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm font-black text-emerald-600">{log.accuracy}%</p>
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">Accuracy</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="p-12 text-center text-gray-400 italic">
+                No practice logs yet. Start a typing session!
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm flex flex-col items-center justify-center text-center">
-          <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6 border border-gray-100">
-            <TrendingUp className="w-10 h-10 text-gray-300" />
+        {/* Quick Tips */}
+        <div className="bg-indigo-600 rounded-2xl p-8 text-white shadow-xl shadow-indigo-200">
+          <h2 className="text-xl font-black mb-4">Learning Tip 💡</h2>
+          <p className="text-indigo-100 leading-relaxed mb-6">
+            "Don't just type the words, try to **vocalize** them as you go. Connecting the physical muscle memory of typing with the auditory sound of the phrase speeds up retention by 40%."
+          </p>
+          <div className="pt-6 border-t border-indigo-500/50">
+            <Link 
+              href="/" 
+              className="flex items-center justify-between group bg-white/10 hover:bg-white/20 p-4 rounded-xl transition-all"
+            >
+              <span className="font-bold">Start Practice</span>
+              <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+            </Link>
           </div>
-          <h3 className="text-xl font-bold text-gray-800 mb-2">Activity Data Incoming</h3>
-          <p className="text-gray-400 max-w-xs">Detailed analytics and practice history will appear here once more data is collected.</p>
         </div>
       </div>
     </div>
