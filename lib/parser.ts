@@ -98,11 +98,24 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
         const isSeparator = col1.includes('---');
 
         if (!isHeader && !isSeparator && col2) {
+          const chunkCategories = [...headerStack];
+          
+          // Inline Tags: Check if Notes (col3) contains Tags: cat1, cat2
+          const tagRegex = /Tags:\s*([^)]+)/i;
+          const tagMatch = col3.match(tagRegex);
+          let finalTranslation = col3;
+
+          if (tagMatch) {
+            const tags = tagMatch[1].split(',').map(t => t.trim());
+            chunkCategories.push(...tags);
+            finalTranslation = col3.replace(tagRegex, '').trim();
+          }
+
           chunks.push({
             phrase: col2.replace(/^["“'‘]|["”'’]$/g, '').trim(),
-            translation: col3 ? col3.trim() : '地道表达',
+            translation: finalTranslation || '地道表达',
             context: col1.replace(/^["“'‘]|["”'’]$/g, '').trim(),
-            categories: [...headerStack]
+            categories: chunkCategories
           });
           continue;
         }

@@ -26,16 +26,29 @@ export async function syncMarkdownToDb(filename: string) {
       const categoriesToSync = chunk.categories.length > 0 ? chunk.categories : ['General'];
 
       for (const catName of categoriesToSync) {
+        // Smart Icon Inference
+        let icon = 'Tag';
+        const nameLower = catName.toLowerCase();
+        if (nameLower.includes('speaking')) icon = 'Mic';
+        else if (nameLower.includes('listening')) icon = 'Headphones';
+        else if (nameLower.includes('reading')) icon = 'BookOpen';
+        else if (nameLower.includes('writing')) icon = 'PenTool';
+        else if (nameLower.includes('ielts')) icon = 'GraduationCap';
+        else if (nameLower.includes('gre')) icon = 'Trophy';
+        else if (nameLower.includes('bug') || nameLower.includes('纠错')) icon = 'AlertCircle';
+        else if (nameLower.includes('gold') || nameLower.includes('金句')) icon = 'Zap';
+        else if (nameLower.includes('daily') || nameLower.includes('日常')) icon = 'Calendar';
+
         const category = await prisma.category.upsert({
           where: { name: catName },
           update: { 
-            // Update parent if it's currently null to establish hierarchy
-            // Note: with @unique name, a category can only have one parent
-            parentId: lastCategoryId 
+            parentId: lastCategoryId,
+            icon
           },
           create: {
             name: catName,
-            parentId: lastCategoryId
+            parentId: lastCategoryId,
+            icon
           }
         });
         lastCategoryId = category.id;
