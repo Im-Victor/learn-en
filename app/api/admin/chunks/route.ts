@@ -1,20 +1,56 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const chunks = await prisma.chunk.findMany({
-      include: {
-        categories: {
-          select: {
-            id: true,
-            name: true,
+    const { searchParams } = new URL(req.url);
+    const page = parseInt(searchParams.get('page') || '1');
+    const pageSize = parseInt(searchParams.get('pageSize') || '20');
+    const category = searchParams.get('category');
+    const search = searchParams.get('search');
+
+    const skip = (page - 1) * pageSize;
+
+    const where: any = {};
+    
+    if (category && category !== 'all') {
+      where.categories = {
+        some: { name: category }
+      };
+    }
+    
+    if (search) {
+      where.OR = [
+        { phrase: { contains: search } },
+        { translation: { contains: search } }
+      ];
+    }
+
+    const [chunks, total] = await Promise.all([
+      prisma.chunk.findMany({
+        where,
+        include: {
+          categories: {
+            select: {
+              id: true,
+              name: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+      prisma.chunk.count({ where })
+    ]);
+
+    return NextResponse.json({
+      chunks,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.ceil(total / pageSize)
     });
-    return NextResponse.json(chunks);
   } catch (error) {
     console.error('[Chunks API] Fetch error:', error);
     return NextResponse.json({ error: 'Failed to fetch chunks' }, { status: 500 });
