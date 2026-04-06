@@ -1,103 +1,97 @@
-'use client';
+"use client";
 
 import React, { useState } from 'react';
+import { 
+  ChevronRight, 
+  ChevronDown, 
+  Folder, 
+  FileText,
+  Tag,
+  Mic,
+  Headphones,
+  BookOpen,
+  PenTool,
+  GraduationCap,
+  Trophy,
+  AlertCircle,
+  Zap,
+  Calendar
+} from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
-import { ChevronRight, ChevronDown, Folder, FolderOpen, Tag } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
-export interface CategoryNode {
+const ICON_MAP: Record<string, any> = {
+  Tag, Mic, Headphones, BookOpen, PenTool, GraduationCap, Trophy, AlertCircle, Zap, Calendar, Folder
+};
+
+interface CategoryNode {
   id: string;
   name: string;
-  icon?: string | null;
-  description?: string | null;
-  children?: CategoryNode[];
-  _count?: {
-    chunks: number;
-  };
+  icon: string | null;
+  _count: { chunks: number };
+  children: CategoryNode[];
 }
 
 interface CategoryTreeProps {
-  categories: CategoryNode[];
+  nodes: CategoryNode[];
   onSelect: (category: CategoryNode) => void;
   selectedId?: string;
+  level?: number;
 }
 
-const CategoryIcon = ({ name, className }: { name?: string | null; className?: string }) => {
-  if (!name) return <Tag className={className} />;
-  
-  // Use Lucide icon if it exists, otherwise fallback to Tag
-  const Icon = (LucideIcons as any)[name] || Tag;
-  return <Icon className={className} />;
-};
-
-const TreeNode = ({ 
-  node, 
-  level, 
-  onSelect, 
-  selectedId 
-}: { 
-  node: CategoryNode; 
-  level: number;
-  onSelect: (category: CategoryNode) => void;
-  selectedId?: string;
+const CategoryItem = ({ node, onSelect, selectedId, level = 0 }: { 
+  node: CategoryNode, 
+  onSelect: (c: CategoryNode) => void, 
+  selectedId?: string,
+  level?: number 
 }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isOpen, setIsOpen] = useState(true);
   const hasChildren = node.children && node.children.length > 0;
   const isSelected = selectedId === node.id;
-
-  const toggleExpand = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setIsExpanded(!isExpanded);
-  };
+  
+  const IconComponent = ICON_MAP[node.icon || 'Tag'] || Tag;
 
   return (
     <div className="select-none">
       <div 
-        className={cn(
-          "flex items-center py-2 px-3 rounded-lg cursor-pointer transition-colors group",
-          isSelected ? "bg-indigo-50 text-indigo-700" : "hover:bg-gray-100 text-gray-700"
-        )}
-        style={{ paddingLeft: `${level * 1.25 + 0.75}rem` }}
+        className={`flex items-center py-2 px-3 rounded-xl cursor-pointer transition-all ${
+          isSelected ? 'bg-indigo-100 text-indigo-700' : 'hover:bg-gray-100 text-gray-600'
+        }`}
+        style={{ paddingLeft: `${level * 1.5 + 0.75}rem` }}
         onClick={() => onSelect(node)}
       >
-        <span 
-          className="w-5 h-5 flex items-center justify-center mr-1 text-gray-400 group-hover:text-gray-600"
-          onClick={hasChildren ? toggleExpand : undefined}
+        <div 
+          className="w-5 h-5 flex items-center justify-center mr-1"
+          onClick={(e) => {
+            if (hasChildren) {
+              e.stopPropagation();
+              setIsOpen(!isOpen);
+            }
+          }}
         >
           {hasChildren ? (
-            isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />
+            isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />
           ) : null}
-        </span>
+        </div>
         
-        <span className={cn(
-          "mr-2",
-          isSelected ? "text-indigo-600" : "text-gray-400 group-hover:text-gray-500"
-        )}>
-          {hasChildren ? (
-            isExpanded ? <FolderOpen className="w-4 h-4" /> : <Folder className="w-4 h-4" />
-          ) : (
-            <CategoryIcon name={node.icon} className="w-4 h-4" />
-          )}
-        </span>
+        <IconComponent className={`w-4 h-4 mr-2 ${isSelected ? 'text-indigo-600' : 'text-gray-400'}`} />
+        <span className="text-sm font-medium truncate">{node.name}</span>
         
-        <span className="text-sm font-medium truncate flex-1">{node.name}</span>
-        
-        {node._count && node._count.chunks > 0 && (
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 ml-2">
+        {node._count.chunks > 0 && (
+          <span className="ml-auto text-[10px] font-bold bg-white/50 px-1.5 py-0.5 rounded-md border border-black/5 opacity-60">
             {node._count.chunks}
           </span>
         )}
       </div>
 
-      {hasChildren && isExpanded && (
+      {hasChildren && isOpen && (
         <div className="mt-1">
-          {node.children!.map(child => (
-            <TreeNode 
+          {node.children.map(child => (
+            <CategoryItem 
               key={child.id} 
               node={child} 
+              onSelect={onSelect} 
+              selectedId={selectedId} 
               level={level + 1} 
-              onSelect={onSelect}
-              selectedId={selectedId}
             />
           ))}
         </div>
@@ -106,24 +100,15 @@ const TreeNode = ({
   );
 };
 
-export default function CategoryTree({ categories, onSelect, selectedId }: CategoryTreeProps) {
-  if (!categories || categories.length === 0) {
-    return (
-      <div className="p-8 text-center border-2 border-dashed border-gray-200 rounded-2xl">
-        <p className="text-sm text-gray-400">No categories found.</p>
-      </div>
-    );
-  }
-
+export default function CategoryTree({ nodes, onSelect, selectedId }: CategoryTreeProps) {
   return (
     <div className="space-y-1">
-      {categories.map(category => (
-        <TreeNode 
-          key={category.id} 
-          node={category} 
-          level={0} 
-          onSelect={onSelect}
-          selectedId={selectedId}
+      {nodes.map(node => (
+        <CategoryItem 
+          key={node.id} 
+          node={node} 
+          onSelect={onSelect} 
+          selectedId={selectedId} 
         />
       ))}
     </div>
