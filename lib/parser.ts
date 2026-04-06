@@ -6,7 +6,7 @@ export interface Chunk {
   translation: string;
   context?: string;
   analysis?: string;
-  category?: string;
+  categories: string[];
 }
 
 /**
@@ -40,7 +40,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
   let inGoldSection = false;
   let inBugSection = false;
   let lastBugChunksCount = 0;
-  let currentCategory = 'General';
+  const headerStack: string[] = [];
 
   for (const line of lines) {
     const trimmedLine = line.trim();
@@ -59,10 +59,12 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
         const level = headerMatch[1].length;
         const title = headerMatch[2].trim();
         
-        // ONLY Level 1 headers (# ) update the currentCategory
-        if (level === 1) {
-          currentCategory = title;
+        // Update header stack: Level 1 is #, Level 2 is ##, etc.
+        // If we see a header at level n, it becomes the nth element in the stack
+        while (headerStack.length >= level) {
+          headerStack.pop();
         }
+        headerStack.push(title);
         
         // Update section flags for JOURNAL.md format
         if (title.includes('🟢 金句区')) {
@@ -72,9 +74,11 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
           inGoldSection = false;
           inBugSection = true;
         } else {
-          // A header should only close sections if it's a main category or explicitly different
-          inGoldSection = false;
-          inBugSection = false;
+          // Only level 1 and 2 headers should reset sections if they aren't explicit
+          if (level <= 2) {
+            inGoldSection = false;
+            inBugSection = false;
+          }
         }
         continue;
       }
@@ -98,7 +102,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
             phrase: col2.replace(/^["“'‘]|["”'’]$/g, '').trim(),
             translation: col3 ? col3.trim() : '地道表达',
             context: col1.replace(/^["“'‘]|["”'’]$/g, '').trim(),
-            category: currentCategory
+            categories: [...headerStack]
           });
           continue;
         }
@@ -118,7 +122,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
               phrase: match[1].trim(),
               translation: match[2].trim(),
               context: '纠错',
-              category: currentCategory
+              categories: [...headerStack]
             });
           } else {
             const phrase = opt.replace(/^["“'‘]|["”'’]$/g, '').trim();
@@ -126,7 +130,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
               phrase,
               translation: '地道表达',
               context: '纠错',
-              category: currentCategory
+              categories: [...headerStack]
             });
           }
         }
@@ -174,7 +178,7 @@ export function getLatestChunks(filename: string = 'JOURNAL.md'): Chunk[] {
           phrase,
           translation: translation || '地道表达',
           context,
-          category: currentCategory
+          categories: [...headerStack]
         });
       }
     }
