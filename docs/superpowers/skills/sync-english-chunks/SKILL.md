@@ -1,47 +1,56 @@
 ---
 name: sync-english-chunks
-description: 分析 docs/import/ 目录下的最新对话日志，提取英语建议并同步到 SQLite 数据库。当用户说“总结今日对话”、“更新词库”或“导出英语建议”时，必须使用此技能。
+description: 分析 docs/import/ 下的对话日志或课程文件，提取英语词块并按照无限层级分类同步到数据库。支持 IELTS/GRE 等复杂课程体系。
 ---
 
-# 程序员英语同步技能 (Sync English Chunks)
+# 程序员英语同步技能 v2.0 (Sync English Chunks)
 
-此技能负责自动化处理对话日志，确保用户的每一个地道表达改进都被持久化并可用于打字练习。
+此技能负责将对话日志及外部课程（如 IELTS, 900 English）自动化导入系统，并利用最新的层级架构进行组织。
+
+## 核心能力 (Core Capabilities)
+
+### 1. 层级分类识别 (Hierarchical Parsing)
+- **标题栈跟踪**：识别 `# H1` 到 `###### H6` 的标题级别。
+- **自动父子关联**：根据标题嵌套顺序自动建立 `Category` 表中的 `parentId` 关联。
+- **默认归类**：未指定标题的内容归入 `General` 或根据上下文推断。
+
+### 2. 多对多标签解析 (Many-to-Many Tagging)
+- **内联提取**：在 Markdown 表格行中识别 `Tags: cat1, cat2` 语法。
+- **多重归属**：一个词块可以同时关联到其所在的“标题路径分类”和“内联标签分类”。
+
+### 3. 智能视觉推断 (Smart Icon Inference)
+- **关键词匹配**：根据分类名称自动推断 Lucide 图标。
+  - `Speaking` -> `Mic`
+  - `IELTS` -> `GraduationCap`
+  - `Bug/纠错` -> `AlertCircle`
+  - `Gold/金句` -> `Zap`
+- **自动更新**：同步时自动更新 `Category` 表中的图标映射。
 
 ## 执行流程 (Workflow)
 
-### 1. 扫描与索引比对 (Indexing)
-- 读取 `docs/import/INDEX.md`（如果不存在则创建）。
-- 列出 `docs/import/` 目录下所有的 `*-dialogue.md` 文件。
-- 识别尚未记录在 `INDEX.md` 中的新文件。
+### 1. 输入捕获 (Input)
+- 扫描 `docs/import/` 目录下的新 `.md` 文件。
+- 或者接收来自 `/admin/upload` 接口的上传流。
 
-### 2. 深度分析与提取 (Extraction)
-对每一个新文件：
-- **提取纠错**：识别“您的表达”与“建议表达”的对比。
-- **提取金句**：识别“🟢 金句区”内容。
-- **补充元数据**：
-  - 自动为纠错项生成具体中文翻译。
-  - 自动为纠错项生成语法层面的“错误分析”。
-- **格式化**：将提取内容转化为符合 `JOURNAL.md` 标准的 Markdown 格式。
+### 2. 结构化解析 (Structured Parse)
+- 调用 `lib/parser.ts` 进行递归解析。
+- 提取 `phrase`, `translation`, `context`, `analysis` 及其完整的 `categories` 路径数组。
 
-### 3. 持久化日志 (Persistence)
-- 读取 `docs/progress/JOURNAL.md`。
-- 将旧的“最新更新”移动到“历史记录存档”部分。
-- 将本次提取的内容插入到 `## 📅 最新更新 (当前日期)` 章节。
+### 3. 数据库同步 (Persistence)
+- 调用 `lib/sync.ts` 中的 `syncMarkdownToDb` 函数。
+- **幂等处理**：使用 `upsert` 确保词块不重复，且分类关系保持最新。
+- **关系设置**：使用 Prisma 的 `set` 或 `connectOrCreate` 维护多对多关联。
 
-### 4. 数据库同步 (DB Sync)
-- 执行 shell 命令：`pnpm prisma db seed`。
-- 确保所有的新词块、翻译、场景和分析都已进入 `prisma/dev.db`。
-
-### 5. 更新索引 (Finalize)
-- 将已处理的文件名追加到 `docs/import/INDEX.md`。
-- 记录处理时间。
+### 4. 存档与记录 (Archive)
+- 更新 `docs/progress/JOURNAL.md` 记录本次同步摘要。
+- 更新 `docs/import/INDEX.md` 标记文件已处理。
 
 ## 成功指标 (Success Criteria)
-- `JOURNAL.md` 内容得到准确更新。
-- `pnpm prisma db seed` 运行无误。
-- 用户能够在 Web 界面看到新同步的练习题。
+- 词块在 `/admin/chunks` 中显示正确的分页与分类标签。
+- 课程大纲在 `/admin/categories` 中以树形结构完美呈现。
+- 智能图标与分类名称匹配度高。
 
 ## 提示词示例 (Triggers)
-- "Summarize our English conversation from today."
-- "Sync the latest dialogue logs to my word library."
-- "Export English suggestions to the import folder."
+- "Sync the IELTS Speaking course I just uploaded."
+- "Organize my today's dialogue logs into the hierarchical tree."
+- "Extract new chunks and assign smart icons."

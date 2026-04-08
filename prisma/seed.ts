@@ -1,32 +1,31 @@
 import { PrismaClient } from '@prisma/client';
-import { getLatestChunks } from '../lib/parser';
+import { syncMarkdownToDb } from '../lib/sync';
+import fs from 'fs';
+import path from 'path';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('--- Starting Data Sync (Markdown -> SQLite) ---');
+  console.log('--- Starting Data Sync (Batch Import) ---');
   
-  const chunks = getLatestChunks();
-  console.log(`Parsed ${chunks.length} chunks from JOURNAL.md.`);
+  let totalCount = 0;
 
-  for (const chunk of chunks) {
-    await prisma.chunk.upsert({
-      where: { phrase: chunk.phrase },
-      update: {
-        translation: chunk.translation,
-        context: chunk.context,
-        analysis: chunk.analysis,
-      },
-      create: {
-        phrase: chunk.phrase,
-        translation: chunk.translation,
-        context: chunk.context,
-        analysis: chunk.analysis,
-      },
-    });
+  // 1. Sync the primary journal
+  totalCount += await syncMarkdownToDb('JOURNAL.md');
+
+  // 2. Sync all files in docs/import/
+  const importDir = path.join(process.cwd(), 'docs', 'import');
+  if (fs.existsSync(importDir)) {
+    const files = fs.readdirSync(importDir).filter(f => f.endsWith('.md') && f !== 'INDEX.md');
+    console.log(`[Batch] Found ${files.length} files in import directory.`);
+    
+    for (const file of files) {
+      const count = await syncMarkdownToDb(file);
+      totalCount += count;
+    }
   }
 
-  console.log('Sync completed successfully.');
+  console.log(`Batch sync completed: ${totalCount} chunks processed in total.`);
 }
 
 main()
