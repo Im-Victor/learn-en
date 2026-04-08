@@ -12,7 +12,9 @@ import {
   ChevronLeft, 
   ChevronRight,
   ChevronFirst,
-  ChevronLast
+  ChevronLast,
+  BookOpen,
+  Info
 } from 'lucide-react';
 
 interface Category {
@@ -24,7 +26,8 @@ interface Chunk {
   id: string;
   phrase: string;
   translation: string;
-  category: string | null;
+  context: string | null;
+  analysis: string | null;
   categories: Category[];
   difficulty: number;
 }
@@ -35,7 +38,6 @@ export default function AdminChunkTable() {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   
-  // Pagination State
   const [page, setPage] = useState(1);
   const [pageSize] = useState(20);
   const [total, setTotal] = useState(0);
@@ -45,7 +47,6 @@ export default function AdminChunkTable() {
   const [editValues, setEditValues] = useState<Partial<Chunk>>({});
   const [saving, setSaving] = useState(false);
   
-  // For category dropdown
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
 
   useEffect(() => {
@@ -53,12 +54,10 @@ export default function AdminChunkTable() {
   }, [page, categoryFilter, searchTerm]);
 
   useEffect(() => {
-    // Initial fetch for categories dropdown
     async function fetchAllCategories() {
       try {
         const res = await fetch('/api/admin/categories');
         const data = await res.json();
-        // Flatten tree to get unique names
         const getNames = (nodes: any[]): string[] => {
           return nodes.reduce((acc, node) => {
             return [...acc, node.name, ...getNames(node.children || [])];
@@ -96,9 +95,12 @@ export default function AdminChunkTable() {
   const startEdit = (chunk: Chunk) => {
     setEditId(chunk.id);
     setEditValues({
+      phrase: chunk.phrase,
       translation: chunk.translation,
-      categories: chunk.categories,
-      difficulty: chunk.difficulty
+      context: chunk.context || '',
+      analysis: chunk.analysis || '',
+      difficulty: chunk.difficulty,
+      categories: chunk.categories
     });
   };
 
@@ -110,12 +112,17 @@ export default function AdminChunkTable() {
   const saveEdit = async (id: string) => {
     setSaving(true);
     try {
-      // For now, we only support editing translation and basic attributes
-      // Full many-to-many edit UI would require a multi-select
+      const payload = {
+        ...editValues,
+        categories: (editValues as any).categoriesStr 
+          ? (editValues as any).categoriesStr.split(',').map((s: string) => s.trim()).filter(Boolean)
+          : editValues.categories?.map(c => c.name)
+      };
+
       const res = await fetch('/api/admin/chunks', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, ...editValues }),
+        body: JSON.stringify({ id, ...payload }),
       });
 
       if (res.ok) {
@@ -130,7 +137,6 @@ export default function AdminChunkTable() {
     }
   };
 
-  // Pagination UI Helpers
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= totalPages) {
       setPage(newPage);
@@ -145,11 +151,11 @@ export default function AdminChunkTable() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
             type="text"
-            placeholder="Search phrases or translations..."
+            placeholder="Search all columns..."
             value={searchTerm}
             onChange={(e) => {
               setSearchTerm(e.target.value);
-              setPage(1); // Reset to first page on search
+              setPage(1);
             }}
             className="w-full pl-10 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
           />
@@ -160,7 +166,7 @@ export default function AdminChunkTable() {
             value={categoryFilter}
             onChange={(e) => {
               setCategoryFilter(e.target.value);
-              setPage(1); // Reset to first page on filter
+              setPage(1);
             }}
             className="bg-white border border-gray-200 rounded-xl text-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 min-w-[150px]"
           >
@@ -172,7 +178,6 @@ export default function AdminChunkTable() {
         </div>
       </div>
 
-      {/* Table */}
       <div className="relative min-h-[400px]">
         {loading && (
           <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] z-10 flex justify-center items-center">
@@ -181,67 +186,106 @@ export default function AdminChunkTable() {
         )}
         
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse table-fixed min-w-[1000px]">
             <thead>
-              <tr className="bg-gray-50/50 text-gray-500 text-xs uppercase tracking-wider font-bold">
-                <th className="px-6 py-4 border-b border-gray-100">Phrase</th>
-                <th className="px-6 py-4 border-b border-gray-100">Translation</th>
-                <th className="px-6 py-4 border-b border-gray-100">Categories</th>
-                <th className="px-6 py-4 border-b border-gray-100 w-24">Actions</th>
+              <tr className="bg-gray-50/50 text-gray-500 text-[10px] uppercase tracking-wider font-black">
+                <th className="px-4 py-4 border-b border-gray-100 w-1/4">Phrase</th>
+                <th className="px-4 py-4 border-b border-gray-100 w-1/5">Translation</th>
+                <th className="px-4 py-4 border-b border-gray-100 w-1/6">Context</th>
+                <th className="px-4 py-4 border-b border-gray-100 w-1/6">Analysis</th>
+                <th className="px-4 py-4 border-b border-gray-100 w-1/6">Categories</th>
+                <th className="px-4 py-4 border-b border-gray-100 w-20 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {chunks.map((chunk) => (
                 <tr key={chunk.id} className="hover:bg-indigo-50/30 transition-colors group">
-                  <td className="px-6 py-4">
-                    <div className="font-bold text-gray-900 leading-tight">{chunk.phrase}</div>
+                  <td className="px-4 py-4 align-top text-sm">
+                    {editingId === chunk.id ? (
+                      <textarea
+                        value={editValues.phrase}
+                        onChange={(e) => setEditValues({ ...editValues, phrase: e.target.value })}
+                        className="w-full p-2 text-sm border border-indigo-300 rounded focus:ring-2 focus:ring-indigo-500/20 h-20"
+                      />
+                    ) : (
+                      <div className="font-bold text-gray-900 break-words">{chunk.phrase}</div>
+                    )}
                   </td>
-                  <td className="px-6 py-4">
+                  <td className="px-4 py-4 align-top text-sm">
+                    {editingId === chunk.id ? (
+                      <textarea
+                        value={editValues.translation}
+                        onChange={(e) => setEditValues({ ...editValues, translation: e.target.value })}
+                        className="w-full p-2 text-sm border border-indigo-300 rounded h-20"
+                      />
+                    ) : (
+                      <div className="text-gray-600 break-words">{chunk.translation}</div>
+                    )}
+                  </td>
+                  <td className="px-4 py-4 align-top text-xs">
                     {editingId === chunk.id ? (
                       <input
                         type="text"
-                        value={editValues.translation}
-                        onChange={(e) => setEditValues({ ...editValues, translation: e.target.value })}
-                        className="w-full px-2 py-1 border border-indigo-300 rounded focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        value={editValues.context || ''}
+                        onChange={(e) => setEditValues({ ...editValues, context: e.target.value })}
+                        className="w-full p-1 border border-indigo-300 rounded"
                       />
                     ) : (
-                      <div className="text-gray-600 text-sm">{chunk.translation}</div>
+                      <div className="text-gray-400 italic break-words">{chunk.context || '-'}</div>
                     )}
                   </td>
-                  <td className="px-6 py-4">
-                    <div className="flex flex-wrap gap-1">
-                      {chunk.categories.map(cat => (
-                        <span key={cat.id} className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700">
-                          <Tag className="w-3 h-3 mr-1 opacity-70" />
-                          {cat.name}
-                        </span>
-                      ))}
-                      {chunk.categories.length === 0 && (
-                        <span className="text-xs text-gray-300 italic">Uncategorized</span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-right">
+                  <td className="px-4 py-4 align-top text-xs">
                     {editingId === chunk.id ? (
-                      <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editValues.analysis || ''}
+                        onChange={(e) => setEditValues({ ...editValues, analysis: e.target.value })}
+                        className="w-full p-1 border border-indigo-300 rounded"
+                      />
+                    ) : (
+                      <div className="text-gray-400 break-words">{chunk.analysis || '-'}</div>
+                    )}
+                  </td>
+                  <td className="px-4 py-4 align-top">
+                    {editingId === chunk.id ? (
+                      <input
+                        type="text"
+                        placeholder="Comma separated tags..."
+                        defaultValue={chunk.categories.map(c => c.name).join(', ')}
+                        onChange={(e) => (editValues as any).categoriesStr = e.target.value}
+                        className="w-full p-1 text-xs border border-indigo-300 rounded"
+                      />
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {chunk.categories.map(cat => (
+                          <span key={cat.id} className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[9px] font-black border border-indigo-100">
+                            {cat.name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-4 align-top text-right">
+                    {editingId === chunk.id ? (
+                      <div className="flex flex-col items-end gap-2">
                         <button
                           onClick={() => saveEdit(chunk.id)}
                           disabled={saving}
-                          className="p-1 text-emerald-600 hover:bg-emerald-100 rounded transition-colors"
+                          className="p-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-sm"
                         >
-                          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                         </button>
                         <button
                           onClick={cancelEdit}
-                          className="p-1 text-rose-600 hover:bg-rose-100 rounded transition-colors"
+                          className="p-1.5 bg-gray-100 text-gray-500 rounded-lg hover:bg-gray-200"
                         >
-                          <X className="w-4 h-4" />
+                          <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     ) : (
                       <button
                         onClick={() => startEdit(chunk)}
-                        className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition-all opacity-0 group-hover:opacity-100"
+                        className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-xl transition-all opacity-0 group-hover:opacity-100"
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
@@ -252,54 +296,20 @@ export default function AdminChunkTable() {
             </tbody>
           </table>
         </div>
-        
-        {chunks.length === 0 && !loading && (
-          <div className="p-12 text-center text-gray-500 italic">
-            No chunks found matching your filters.
-          </div>
-        )}
       </div>
 
-      {/* Pagination Footer */}
+      {/* Pagination */}
       <div className="p-4 border-t border-gray-100 bg-gray-50/50 flex items-center justify-between">
-        <div className="text-xs font-bold text-gray-400 uppercase tracking-widest">
-          Showing {chunks.length} of {total} results
+        <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
+          {total} Chunks In Library
         </div>
         
         <div className="flex items-center gap-1">
-          <button
-            onClick={() => handlePageChange(1)}
-            disabled={page === 1 || loading}
-            className="p-2 text-gray-500 hover:bg-white hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent rounded-lg transition-all"
-          >
-            <ChevronFirst className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => handlePageChange(page - 1)}
-            disabled={page === 1 || loading}
-            className="p-2 text-gray-500 hover:bg-white hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent rounded-lg transition-all"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          
-          <div className="flex items-center px-4 py-1.5 bg-white border border-gray-200 rounded-xl text-xs font-black text-gray-700 mx-2">
-            Page {page} of {totalPages || 1}
-          </div>
-
-          <button
-            onClick={() => handlePageChange(page + 1)}
-            disabled={page === totalPages || loading}
-            className="p-2 text-gray-500 hover:bg-white hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent rounded-lg transition-all"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => handlePageChange(totalPages)}
-            disabled={page === totalPages || loading}
-            className="p-2 text-gray-500 hover:bg-white hover:text-indigo-600 disabled:opacity-30 disabled:hover:bg-transparent rounded-lg transition-all"
-          >
-            <ChevronLast className="w-4 h-4" />
-          </button>
+          <button onClick={() => handlePageChange(1)} disabled={page === 1} className="p-2 hover:bg-white rounded-lg disabled:opacity-20"><ChevronFirst className="w-4 h-4" /></button>
+          <button onClick={() => handlePageChange(page - 1)} disabled={page === 1} className="p-2 hover:bg-white rounded-lg disabled:opacity-20"><ChevronLeft className="w-4 h-4" /></button>
+          <span className="px-4 py-1 bg-white border border-gray-200 rounded-xl text-[10px] font-black mx-2">PAGE {page} / {totalPages || 1}</span>
+          <button onClick={() => handlePageChange(page + 1)} disabled={page === totalPages} className="p-2 hover:bg-white rounded-lg disabled:opacity-20"><ChevronRight className="w-4 h-4" /></button>
+          <button onClick={() => handlePageChange(totalPages)} disabled={page === totalPages} className="p-2 hover:bg-white rounded-lg disabled:opacity-20"><ChevronLast className="w-4 h-4" /></button>
         </div>
       </div>
     </div>
