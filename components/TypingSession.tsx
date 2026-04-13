@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
+import { WordSlot } from "./typing/WordSlot";
+import { GrammarLabel } from "./typing/GrammarLabel";
+import { ControlBar } from "./typing/ControlBar";
 
 export interface StructureTag {
   text: string;
@@ -29,10 +32,27 @@ export default function TypingSession({ initialChunks }: TypingSessionProps) {
   const [endTime, setEndTime] = useState<number | null>(null);
   const [errors, setErrors] = useState(0);
   const [totalKeystrokes, setTotalKeystrokes] = useState(0);
+  const [showStructure, setShowStructure] = useState(true);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const isFinished = currentChunkIndex >= initialChunks.length;
   const currentChunk = initialChunks[currentChunkIndex];
+
+  const words = useMemo(() => {
+    if (!currentChunk) return [];
+    const parts = currentChunk.phrase.split(" ");
+    let currentIndex = 0;
+    return parts.map((part) => {
+      const start = currentIndex;
+      const end = start + part.length;
+      currentIndex = end + 1; // +1 for the space
+      return {
+        text: part,
+        startIndex: start,
+        endIndex: end,
+      };
+    });
+  }, [currentChunk]);
 
   // Helper to save log to API
   const saveLog = async (chunkId: string, currentWpm: number, currentAccuracy: number) => {
@@ -110,14 +130,7 @@ export default function TypingSession({ initialChunks }: TypingSessionProps) {
 
       if (correctedVal === targetPhrase) {
         saveLog(currentChunk.id, stats.wpm, stats.accuracy);
-        
-        if (currentChunkIndex + 1 < initialChunks.length) {
-          setCurrentChunkIndex(currentChunkIndex + 1);
-          setUserInput("");
-        } else {
-          setEndTime(Date.now());
-          setCurrentChunkIndex(initialChunks.length);
-        }
+        handleNext();
       }
     } else if (val.length < userInput.length) {
       setUserInput(val);
@@ -128,14 +141,32 @@ export default function TypingSession({ initialChunks }: TypingSessionProps) {
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
-      if (currentChunkIndex + 1 < initialChunks.length) {
-        setCurrentChunkIndex(prev => prev + 1);
-        setUserInput("");
-      } else {
-        setEndTime(Date.now());
-        setCurrentChunkIndex(initialChunks.length);
-      }
+      handleNext();
     }
+  };
+
+  const handleNext = () => {
+    if (currentChunkIndex + 1 < initialChunks.length) {
+      setCurrentChunkIndex(prev => prev + 1);
+      setUserInput("");
+    } else {
+      setEndTime(Date.now());
+      setCurrentChunkIndex(initialChunks.length);
+    }
+  };
+
+  const handlePrev = () => {
+    if (currentChunkIndex > 0) {
+      setCurrentChunkIndex(prev => prev - 1);
+      setUserInput("");
+    }
+  };
+
+  const playAudio = () => {
+    if (!currentChunk) return;
+    const utterance = new SpeechSynthesisUtterance(currentChunk.phrase);
+    utterance.lang = "en-US";
+    window.speechSynthesis.speak(utterance);
   };
 
   if (isFinished) {
@@ -217,6 +248,14 @@ export default function TypingSession({ initialChunks }: TypingSessionProps) {
             </p>
           </div>
 
+          {showStructure && currentChunk.structure && (
+            <div className="flex flex-wrap gap-2 mt-8 mb-4">
+              {currentChunk.structure.map((tag, idx) => (
+                <GrammarLabel key={idx} label={tag.label} color={tag.color} />
+              ))}
+            </div>
+          )}
+
           {currentChunk.analysis && (
             <div className="mt-4 p-4 bg-orange-50/50 border-l-4 border-orange-200 rounded-r-xl">
               <div className="flex items-center gap-2 mb-1">
@@ -228,25 +267,21 @@ export default function TypingSession({ initialChunks }: TypingSessionProps) {
             </div>
           )}
 
-          <div className="relative mt-12 font-mono text-5xl leading-[1.2] tracking-tight break-words select-none flex flex-wrap justify-start gap-x-[0.1em]">
-            {currentChunk.phrase.split("").map((char, index) => {
-              let color = "text-gray-100"; 
-              if (index < userInput.length) {
-                color = "text-indigo-600 font-black"; 
-              }
-              const isCurrent = index === userInput.length;
+          <div className="relative mt-12 select-none flex flex-wrap justify-start items-end gap-x-2">
+            {words.map((word, idx) => {
+              const typedPortion = userInput.slice(word.startIndex, Math.min(userInput.length, word.endIndex));
+              const isCurrent = userInput.length >= word.startIndex && userInput.length <= word.endIndex;
+              const tag = currentChunk.structure?.find(s => s.text.includes(word.text));
+              const colorClass = tag ? `border-${tag.color}-500` : "border-gray-200";
+
               return (
-                <span key={index} className={`${color} relative inline-block transition-colors duration-150`}>
-                  {char === " " ? "\u00A0" : char}
-                  {isCurrent && (
-                    <motion.span
-                      className="absolute bottom-0 left-0 w-full h-1 bg-indigo-500 rounded-full"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: [0, 1, 0] }}
-                      transition={{ repeat: Infinity, duration: 1, ease: "easeInOut" }}
-                    />
-                  )}
-                </span>
+                <WordSlot
+                  key={idx}
+                  word={word.text}
+                  typed={typedPortion}
+                  isCurrent={isCurrent}
+                  colorClass={colorClass}
+                />
               );
             })}
           </div>
@@ -258,6 +293,16 @@ export default function TypingSession({ initialChunks }: TypingSessionProps) {
            </p>
         </div>
       </div>
+
+      <ControlBar 
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onPlayAudio={playAudio}
+        onToggleStructure={() => setShowStructure(!showStructure)}
+        showStructure={showStructure}
+        canGoPrev={currentChunkIndex > 0}
+        canGoNext={currentChunkIndex < initialChunks.length - 1}
+      />
     </div>
   );
 }
