@@ -3,12 +3,19 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion } from "framer-motion";
 
-interface Chunk {
+export interface StructureTag {
+  text: string;
+  label: string;
+  color: 'blue' | 'green' | 'yellow' | 'pink';
+}
+
+export interface Chunk {
   id: string;
   phrase: string;
   translation: string;
   context?: string | null;
   analysis?: string | null;
+  structure?: StructureTag[];
 }
 
 interface TypingSessionProps {
