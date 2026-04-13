@@ -1,17 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import TypingSession from "@/components/TypingSession";
+import TypingSession, { Chunk, StructureTag } from "@/components/TypingSession";
 import SessionSetup from "@/components/SessionSetup";
-
-interface Chunk {
-  id: string;
-  phrase: string;
-  translation: string;
-  context?: string | null;
-  analysis?: string | null;
-  difficulty: number;
-}
 
 export default function Home() {
   const [isStarted, setIsStarted] = useState(false);
@@ -48,7 +39,7 @@ export default function Home() {
         const targetDiff = Number(config.difficulty);
         console.log(`[Setup] Looking for difficulty: ${targetDiff}`);
         data = data.filter(c => {
-          const chunkDiff = Number(c.difficulty);
+          const chunkDiff = c.difficulty ? Number(c.difficulty) : 0;
           const isMatch = chunkDiff === targetDiff;
           if (isMatch) console.log(`  Match found: "${c.phrase}" (Diff: ${chunkDiff})`);
           return isMatch;
@@ -66,6 +57,21 @@ export default function Home() {
       if (config.limit > 0) {
         data = data.slice(0, config.limit);
         console.log(`[Setup] Chunks after applying limit (${config.limit}): ${data.length}`);
+      }
+
+      // 4. Inject mock structure data for testing
+      const mockStructure: StructureTag[] = [
+        { text: "I", label: "主语", color: "blue" },
+        { text: "don't want", label: "谓语", color: "green" },
+        { text: "to be here", label: "宾语", color: "yellow" },
+        { text: "all the day", label: "状语", color: "pink" }
+      ];
+
+      if (data.length > 0) {
+        data[0] = {
+          ...data[0],
+          structure: mockStructure
+        };
       }
 
       setChunks(data);

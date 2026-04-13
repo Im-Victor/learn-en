@@ -19,6 +19,7 @@ export interface Chunk {
   context?: string | null;
   analysis?: string | null;
   structure?: StructureTag[];
+  difficulty?: number;
 }
 
 interface TypingSessionProps {
