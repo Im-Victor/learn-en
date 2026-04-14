@@ -15,7 +15,9 @@ export default function Home() {
       try {
         const res = await fetch("/api/chunks");
         if (!res.ok) {
-          throw new Error(`API error: ${res.status}`);
+          const errData = await res.json().catch(() => ({}));
+          console.error("[Home] API error:", res.status, errData);
+          throw new Error(`API error: ${res.status} ${errData.details || ''}`);
         }
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -40,7 +42,9 @@ export default function Home() {
       // Add timestamp to bypass caching
       const res = await fetch(`/api/chunks?t=${Date.now()}`);
       if (!res.ok) {
-        throw new Error(`API error: ${res.status}`);
+        const errData = await res.json().catch(() => ({}));
+        console.error("[Setup] API error:", res.status, errData);
+        throw new Error(`API error: ${res.status} ${errData.details || ''}`);
       }
       let data = await res.json();
       
