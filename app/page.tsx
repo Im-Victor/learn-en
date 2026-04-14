@@ -14,8 +14,16 @@ export default function Home() {
     async function fetchTotal() {
       try {
         const res = await fetch("/api/chunks");
+        if (!res.ok) {
+          throw new Error(`API error: ${res.status}`);
+        }
         const data = await res.json();
-        setTotalAvailable(data.length);
+        if (Array.isArray(data)) {
+          setTotalAvailable(data.length);
+        } else {
+          console.error("[Setup] fetchTotal data is not an array:", data);
+          setTotalAvailable(0);
+        }
       } catch (err) {
         console.error("Failed to fetch count:", err);
       } finally {
@@ -31,7 +39,15 @@ export default function Home() {
     try {
       // Add timestamp to bypass caching
       const res = await fetch(`/api/chunks?t=${Date.now()}`);
-      let data: Chunk[] = await res.json();
+      if (!res.ok) {
+        throw new Error(`API error: ${res.status}`);
+      }
+      let data = await res.json();
+      
+      if (!Array.isArray(data)) {
+        console.error("[Setup] Data is not an array:", data);
+        data = []; // Fallback to empty array
+      }
       console.log(`[Setup] Raw data from API:`, data);
 
       // 1. Filter by difficulty
